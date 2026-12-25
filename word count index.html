@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="简洁的文本字数统计工具，实时统计字符数、汉字数量、英文单词数量和段落数量。">
+  <title>文本字数统计</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23163d2e'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='serif' font-size='36' fill='%23f4efe3'%3E%E5%AD%97%3C/text%3E%3C/svg%3E">
+  <style>
+    :root {
+      --paper: #f2eee5;
+      --surface: #fffdf8;
+      --field: #fbf8f2;
+      --ink: #1c2e25;
+      --muted: #6c7a71;
+      --line: #e6dfd2;
+      --accent: #2d684d;
+      --accent-deep: #1c4937;
+      --cream: #f9f5e9;
+      --shadow: 0 26px 70px -32px rgba(39, 58, 47, 0.28), 0 2px 4px rgba(39, 58, 47, 0.04);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      min-width: 320px;
+      background: var(--paper);
+      scroll-behavior: smooth;
+    }
+
+    body {
+      position: relative;
+      min-height: 100vh;
+      margin: 0;
+      padding: 44px 28px 56px;
+      overflow-x: hidden;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    body::before,
+    body::after {
+      content: "";
+      position: fixed;
+      z-index: 0;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    body::before {
+      top: -260px;
+      right: -180px;
+      width: 600px;
+      height: 600px;
+      background: radial-gradient(circle, rgba(133, 176, 148, 0.28), rgba(133, 176, 148, 0) 68%);
+    }
+
+    body::after {
+      bottom: -240px;
+      left: -200px;
+      width: 500px;
+      height: 500px;
+      background: radial-gradient(circle, rgba(225, 176, 112, 0.18), rgba(225, 176, 112, 0) 70%);
+    }
+
+    button,
+    textarea {
+      font: inherit;
+    }
+
+    button {
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .shell {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 1160px;
+      margin: 0 auto;
+    }
+
+    .hero {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 28px;
+      margin-bottom: 28px;
+    }
+
+    .kicker {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0;
+      color: #5d7467;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.2em;
+    }
+
+    .kicker::before {
+      content: "";
+      width: 28px;
+      height: 1px;
+      background: #7e9586;
+    }
+
+    h1 {
+      margin: 10px 0;
+      color: var(--ink);
+      font-family: "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+      font-size: clamp(34px, 4.2vw, 52px);
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.035em;
+    }
+
+    .hero-copy {
+      max-width: 570px;
+      margin: 0;
+      color: var(--muted);
+      font-size: 14.5px;
+      line-height: 1.8;
+    }
+
+    .hero-chip {
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+      gap: 8px;
+      margin-bottom: 4px;
+      padding: 9px 14px;
+      border: 1px solid rgba(120, 139, 126, 0.22);
+      border-radius: 999px;
+      background: rgba(255, 253, 248, 0.62);
+      color: #4a5e52;
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+    }
+
+    .chip-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #3d8c65;
+      box-shadow: 0 0 0 3px rgba(61, 140, 101, 0.14);
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(320px, 0.8fr);
+      gap: 24px;
+      align-items: stretch;
+    }
+
+    .editor-card,
+    .stats-card {
+      min-width: 0;
+      border-radius: 26px;
+    }
+
+    .editor-card {
+      display: flex;
+      flex-direction: column;
+      padding: 28px;
+      border: 1px solid rgba(210, 202, 187, 0.72);
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .card-head h2 {
+      margin: 0 0 6px;
+      color: var(--ink);
+      font-size: 18px;
+      font-weight: 600;
+      line-height: 1.35;
+      letter-spacing: -0.01em;
+    }
+
+    .card-head p {
+      margin: 0;
+      color: #839087;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    .live-indicator {
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+      gap: 7px;
+      padding: 7px 11px;
+      border: 1px solid #dceae0;
+      border-radius: 999px;
+      background: #edf5ef;
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #3d9b6e;
+      box-shadow: 0 0 0 3px rgba(61, 155, 110, 0.16);
+      animation: breathe 2.2s ease-in-out infinite;
+    }
+
+    @keyframes breathe {
+      0%,
+      100% {
+        opacity: 1;
+      }
+      50% {
+        opacity: 0.45;
+      }
+    }
+
+    .editor-field {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--field);
+      transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+    }
+
+    .editor-field:focus-within {
+      border-color: #7caa8f;
+      background: #fdfbf7;
+      box-shadow: 0 0 0 4px rgba(59, 125, 88, 0.1);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    textarea {
+      display: block;
+      flex: 1;
+      width: 100%;
+      min-height: clamp(360px, 46vh, 520px);
+      padding: 22px 24px;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: #203129;
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 1.85;
+      resize: vertical;
+      scrollbar-width: thin;
+      scrollbar-color: #cec5b4 transparent;
+    }
+
+    textarea::placeholder {
+      color: #9aa298;
+      opacity: 1;
+    }
+
+    textarea::selection {
+      background: rgba(72, 140, 102, 0.22);
+    }
+
+    .card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-top: 18px;
+    }
+
+    .local-note {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin: 0;
+      color: #88958b;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .local-note svg {
+      flex-shrink: 0;
+      width: 15px;
+      height: 15px;
+      color: #6f8b7a;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-left: auto;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 46px;
+      padding: 0 18px;
+      border: 1px solid transparent;
+      border-radius: 12px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+    }
+
+    .btn svg {
+      width: 17px;
+      height: 17px;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn:focus-visible {
+      outline: 3px solid #9ac7ad;
+      outline-offset: 2px;
+    }
+
+    .btn-secondary {
+      border-color: #dbd3c4;
+      background: #fffdf8;
+      color: #405147;
+    }
+
+    .btn-secondary:hover {
+      border-color: #c8bdaa;
+      background: #f7f2e8;
+    }
+
+    .btn-primary {
+      min-width: 160px;
+      background: var(--accent);
+      color: #fffdf7;
+      box-shadow: 0 10px 22px -12px rgba(45, 104, 77, 0.8);
+    }
+
+    .btn-primary:hover {
+      background: #255b42;
+    }
+
+    .btn-primary.is-copied {
+      background: #1f513a;
+    }
+
+    .stats-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 28px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      background:
+        radial-gradient(circle at 94% 4%, rgba(156, 196, 170, 0.2), transparent 32%),
+        linear-gradient(155deg, #1c4737 0%, #14372b 58%, #102d23 100%);
+      color: var(--cream);
+      box-shadow: 0 28px 70px -32px rgba(20, 50, 38, 0.7);
+    }
+
+    .stats-card::before {
+      content: "";
+      position: absolute;
+      top: -150px;
+      right: -100px;
+      width: 260px;
+      height: 260px;
+      border: 1px solid rgba(248, 243, 231, 0.09);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    .stats-card > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    .stats-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .stats-head h2 {
+      margin: 0;
+      color: var(--cream);
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .stats-tag {
+      color: rgba(248, 243, 231, 0.45);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+    }
+
+    .primary-stat {
+      position: relative;
+      margin-bottom: 20px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid rgba(248, 243, 231, 0.14);
+    }
+
+    .primary-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .primary-label {
+      color: rgba(248, 243, 231, 0.92);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+    }
+
+    .primary-hint {
+      flex-shrink: 0;
+      color: rgba(248, 243, 231, 0.58);
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .primary-value {
+      color: #fbf6ea;
+      font-size: clamp(52px, 5vw, 76px);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 0.98;
+      letter-spacing: -0.045em;
+      overflow-wrap: anywhere;
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .stat-item {
+      min-width: 0;
+      padding: 16px;
+      border: 1px solid rgba(248, 243, 231, 0.08);
+      border-radius: 16px;
+      background: rgba(248, 243, 231, 0.055);
+    }
+
+    .stat-label {
+      display: block;
+      min-height: 2.8em;
+      margin-bottom: 8px;
+      color: rgba(248, 243, 231, 0.66);
+      font-size: 12px;
+      line-height: 1.4;
+      letter-spacing: -0.01em;
+    }
+
+    .nowrap {
+      white-space: nowrap;
+    }
+
+    .stat-value {
+      display: block;
+      color: #fbf6ea;
+      font-size: clamp(26px, 2.3vw, 34px);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      overflow-wrap: anywhere;
+    }
+
+    .stats-note {
+      margin: auto 0 0;
+      padding-top: 18px;
+      border-top: 1px solid rgba(248, 243, 231, 0.12);
+      color: rgba(248, 243, 231, 0.5);
+      font-size: 11.5px;
+      line-height: 1.75;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 28px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      max-width: calc(100vw - 32px);
+      padding: 12px 18px;
+      border-radius: 14px;
+      background: #18251f;
+      color: #f8f4e9;
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 1.4;
+      box-shadow: 0 18px 40px -12px rgba(12, 26, 19, 0.5), 0 2px 8px rgba(12, 26, 19, 0.2);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translate(-50%, 12px);
+      transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease;
+    }
+
+    .toast.is-visible {
+      opacity: 1;
+      visibility: visible;
+      transform: translate(-50%, 0);
+    }
+
+    .toast-dot {
+      flex-shrink: 0;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #8fd2aa;
+    }
+
+    .toast[data-type="info"] .toast-dot {
+      background: #e7c27d;
+    }
+
+    .toast[data-type="error"] .toast-dot {
+      background: #ff9b7a;
+    }
+
+    @media (max-width: 900px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+
+      .primary-value {
+        font-size: clamp(52px, 10vw, 76px);
+      }
+    }
+
+    @media (max-width: 720px) {
+      body {
+        padding: 30px 18px 44px;
+      }
+
+      .hero {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 16px;
+        margin-bottom: 22px;
+      }
+
+      .hero-chip {
+        margin-bottom: 0;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .editor-card,
+      .stats-card {
+        border-radius: 22px;
+        padding: 20px;
+      }
+
+      .card-head {
+        flex-wrap: wrap;
+      }
+
+      textarea {
+        min-height: 340px;
+        padding: 18px;
+        font-size: 15.5px;
+      }
+
+      .actions {
+        width: 100%;
+      }
+
+      .btn {
+        flex: 1;
+        min-width: 0;
+        padding: 0 12px;
+      }
+
+      .btn-primary {
+        min-width: 0;
+      }
+
+      .stat-item {
+        padding: 14px;
+      }
+
+      .toast {
+        bottom: 18px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="hero">
+      <div class="hero-copy-wrap">
+        <p class="kicker">TEXT COUNTER</p>
+        <h1>文本字数统计</h1>
+        <p class="hero-copy">粘贴或输入文字，即时掌握字符、汉字、英文单词与段落数量。</p>
+      </div>
+      <span class="hero-chip"><span class="chip-dot" aria-hidden="true"></span>纯前端 · 数据不出本机</span>
+    </header>
+
+    <div class="workspace">
+      <section class="editor-card" aria-labelledby="editor-title">
+        <div class="card-head">
+          <div>
+            <h2 id="editor-title">文本内容</h2>
+            <p>支持直接粘贴，统计随输入实时更新</p>
+          </div>
+          <span class="live-indicator"><span class="live-dot" aria-hidden="true"></span>实时统计</span>
+        </div>
+
+        <div class="editor-field">
+          <label class="sr-only" for="editor">请输入或粘贴需要统计的文本</label>
+          <textarea id="editor" spellcheck="false" placeholder="在这里输入或粘贴文字，统计结果会实时更新……"></textarea>
+        </div>
+
+        <div class="card-foot">
+          <p class="local-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="5" y="10" width="14" height="10" rx="2"></rect>
+              <path d="M8 10V7a4 4 0 0 1 8 0v3"></path>
+            </svg>
+            <span>内容仅在本地处理，不会上传</span>
+          </p>
+          <div class="actions">
+            <button class="btn btn-secondary" id="clear-btn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 7h16"></path>
+                <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                <path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"></path>
+                <path d="M10 11v6M14 11v6"></path>
+              </svg>
+              <span>一键清空</span>
+            </button>
+            <button class="btn btn-primary" id="copy-btn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="11" height="11" rx="2"></rect>
+                <path d="M5 15V6a2 2 0 0 1 2-2h9"></path>
+              </svg>
+              <span id="copy-label">一键复制原文</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="stats-card" aria-labelledby="stats-title">
+        <div class="stats-head">
+          <h2 id="stats-title">统计结果</h2>
+          <span class="stats-tag">LIVE</span>
+        </div>
+
+        <div class="primary-stat">
+          <div class="primary-top">
+            <span class="primary-label">总字符数（含空格）</span>
+            <span class="primary-hint">含换行与空白</span>
+          </div>
+          <strong class="primary-value" id="stat-total">0</strong>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat-item">
+            <span class="stat-label">总字符数<span class="nowrap">（不含空格）</span></span>
+            <strong class="stat-value" id="stat-nospace">0</strong>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">汉字数量</span>
+            <strong class="stat-value" id="stat-han">0</strong>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">英文单词数量</span>
+            <strong class="stat-value" id="stat-words">0</strong>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">段落数量</span>
+            <strong class="stat-value" id="stat-paragraphs">0</strong>
+          </div>
+        </div>
+
+        <p class="stats-note">统计口径：段落按非空行计算；“不含空格”同时排除空格、换行与制表符；英文缩写和连字符（如 don't、well-known）各计 1 个单词。</p>
+      </aside>
+    </div>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" data-type="success">
+    <span class="toast-dot" aria-hidden="true"></span>
+    <span id="toast-text"></span>
+  </div>
+
+  <script>
+    const editor = document.getElementById('editor');
+    const statTotal = document.getElementById('stat-total');
+    const statNoSpace = document.getElementById('stat-nospace');
+    const statHan = document.getElementById('stat-han');
+    const statWords = document.getElementById('stat-words');
+    const statParagraphs = document.getElementById('stat-paragraphs');
+    const clearBtn = document.getElementById('clear-btn');
+    const copyBtn = document.getElementById('copy-btn');
+    const copyLabel = document.getElementById('copy-label');
+    const toast = document.getElementById('toast');
+    const toastText = document.getElementById('toast-text');
+
+    const numberFormatter = new Intl.NumberFormat('zh-CN');
+    const segmenter = typeof Intl.Segmenter === 'function'
+      ? new Intl.Segmenter('zh-CN', { granularity: 'grapheme' })
+      : null;
+    const hanPattern = /\p{Unified_Ideograph}/gu;
+    const wordPattern = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
+
+    let toastTimer = 0;
+    let copyLabelTimer = 0;
+
+    function countCharacters(value) {
+      if (!value) {
+        return 0;
+      }
+      if (segmenter) {
+        let count = 0;
+        for (const segment of segmenter.segment(value)) {
+          if (segment.segment) {
+            count += 1;
+          }
+        }
+        return count;
+      }
+      return Array.from(value).length;
+    }
+
+    function countParagraphs(text) {
+      return text
+        .split(/\r\n|\r|\n/)
+        .filter((line) => line.trim().length > 0)
+        .length;
+    }
+
+    function updateStats() {
+      const text = editor.value;
+      const total = countCharacters(text);
+      const withoutSpaces = countCharacters(text.replace(/\s+/g, ''));
+      const han = (text.match(hanPattern) || []).length;
+      const words = (text.match(wordPattern) || []).length;
+      const paragraphs = countParagraphs(text);
+
+      statTotal.textContent = numberFormatter.format(total);
+      statNoSpace.textContent = numberFormatter.format(withoutSpaces);
+      statHan.textContent = numberFormatter.format(han);
+      statWords.textContent = numberFormatter.format(words);
+      statParagraphs.textContent = numberFormatter.format(paragraphs);
+    }
+
+    function showToast(message, type = 'success') {
+      window.clearTimeout(toastTimer);
+      toastText.textContent = message;
+      toast.dataset.type = type;
+      toast.classList.add('is-visible');
+      toastTimer = window.setTimeout(() => {
+        toast.classList.remove('is-visible');
+      }, 2400);
+    }
+
+    async function copyToClipboard(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch {
+        }
+      }
+
+      const activeElement = document.activeElement;
+      const helper = document.createElement('textarea');
+      helper.value = text;
+      helper.setAttribute('readonly', '');
+      helper.style.position = 'fixed';
+      helper.style.top = '0';
+      helper.style.left = '-9999px';
+      helper.style.opacity = '0';
+      document.body.appendChild(helper);
+      helper.focus();
+      helper.select();
+      helper.setSelectionRange(0, helper.value.length);
+
+      let copied = false;
+      try {
+        copied = document.execCommand('copy');
+      } catch {
+        copied = false;
+      }
+
+      helper.remove();
+      if (activeElement instanceof HTMLElement) {
+        activeElement.focus({ preventScroll: true });
+      }
+      return copied;
+    }
+
+    editor.addEventListener('input', updateStats);
+
+    clearBtn.addEventListener('click', () => {
+      if (!editor.value) {
+        showToast('当前没有可清空的内容', 'info');
+        editor.focus();
+        return;
+      }
+
+      editor.value = '';
+      updateStats();
+      editor.focus();
+      showToast('已清空文本', 'success');
+    });
+
+    copyBtn.addEventListener('click', async () => {
+      const text = editor.value;
+
+      if (!text) {
+        showToast('还没有可复制的内容', 'info');
+        editor.focus();
+        return;
+      }
+
+      const copied = await copyToClipboard(text);
+
+      if (!copied) {
+        showToast('复制失败，请手动选择文本复制', 'error');
+        return;
+      }
+
+      showToast('已复制原文', 'success');
+      copyLabel.textContent = '已复制';
+      copyBtn.classList.add('is-copied');
+      window.clearTimeout(copyLabelTimer);
+      copyLabelTimer = window.setTimeout(() => {
+        copyLabel.textContent = '一键复制原文';
+        copyBtn.classList.remove('is-copied');
+      }, 1800);
+    });
+
+    updateStats();
+  </script>
+</body>
+</html>
